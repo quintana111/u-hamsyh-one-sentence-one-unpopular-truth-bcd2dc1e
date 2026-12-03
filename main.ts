@@ -1,96 +1,51 @@
-// Entry: "One Sentence, One Unpopular Truth"
-// A deliberately structured rewrite (v2): a small resolver class assembles the
-// single-sentence entry from named parts and resolves the output path from
-// environment, CLI argument, or the default location.
+// Entry: One Sentence, One Unpopular Truth
+// Writes the single-sentence entry to entry.txt.
 
-import { mkdirSync, statSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { mkdirSync, writeFileSync, existsSync, statSync } from "node:fs";
+import { join, dirname } from "node:path";
 
-type PathSource = "MAKEFUN_OUTPUT_DIR" | "OUTPUT_PATH" | "ARGV" | "DEFAULT";
+const PART_A = "Most people saying";
+const PART_B = "'I'm just being honest' are just being rude";
+const PART_C = "with a disclaimer attached.";
 
-interface OutputTarget {
-  path: string;
-  source: PathSource;
+function buildEntry(): string {
+  return [PART_A, PART_B, PART_C].join(" ");
 }
 
-const SENTENCE_PARTS: string[] = [
-  "Most people saying 'I'm just being honest'",
-  "are just being rude with a disclaimer attached.",
-];
-
-const DEFAULT_OUTPUT_PATH = "/output/entry.txt";
-const OUTPUT_FILENAME = "entry.txt";
-
-class EntryWriter {
-  private env: NodeJS.ProcessEnv;
-  private argv: string[];
-  private scriptDir: string;
-
-  constructor(env: NodeJS.ProcessEnv, argv: string[]) {
-    this.env = env;
-    this.argv = argv;
-    this.scriptDir = dirname(fileURLToPath(import.meta.url));
+function resolveOutputPath(): string {
+  const makefunDir = process.env.MAKEFUN_OUTPUT_DIR;
+  if (makefunDir) {
+    return join(makefunDir, "entry.txt");
   }
-
-  public run(): number {
-    try {
-      const text = this.buildEntryText();
-      const target = this.resolveOutputTarget();
-      this.writeEntry(target.path, text);
-      return 0;
-    } catch (error) {
-      console.error(error);
-      return 1;
-    }
+  const outputPath = process.env.OUTPUT_PATH;
+  if (outputPath) {
+    return isDirectory(outputPath) ? join(outputPath, "entry.txt") : outputPath;
   }
-
-  private buildEntryText(): string {
-    return SENTENCE_PARTS.join(" ");
+  const argvPath = process.argv[2];
+  if (argvPath) {
+    return isDirectory(argvPath) ? join(argvPath, "entry.txt") : argvPath;
   }
+  return "/output/entry.txt";
+}
 
-  private resolveOutputTarget(): OutputTarget {
-    const fromMakefun = this.env.MAKEFUN_OUTPUT_DIR;
-    if (fromMakefun !== undefined && fromMakefun !== "") {
-      return { path: join(fromMakefun, OUTPUT_FILENAME), source: "MAKEFUN_OUTPUT_DIR" };
-    }
-
-    const fromOutputPath = this.env.OUTPUT_PATH;
-    if (fromOutputPath !== undefined && fromOutputPath !== "") {
-      return { path: this.resolveMaybeDirectory(fromOutputPath), source: "OUTPUT_PATH" };
-    }
-
-    const fromArgv = this.argv[2];
-    if (fromArgv !== undefined && fromArgv !== "") {
-      return { path: this.resolveMaybeDirectory(fromArgv), source: "ARGV" };
-    }
-
-    return { path: DEFAULT_OUTPUT_PATH, source: "DEFAULT" };
-  }
-
-  private resolveMaybeDirectory(candidate: string): string {
-    switch (this.isExistingDirectory(candidate)) {
-      case true:
-        return join(candidate, OUTPUT_FILENAME);
-      case false:
-        return candidate;
-    }
-  }
-
-  private isExistingDirectory(candidate: string): boolean {
-    try {
-      return statSync(candidate).isDirectory();
-    } catch {
-      return false;
-    }
-  }
-
-  private writeEntry(path: string, text: string): void {
-    const parent = dirname(path);
-    mkdirSync(parent, { recursive: true });
-    writeFileSync(path, text, "utf8");
+function isDirectory(path: string): boolean {
+  try {
+    return existsSync(path) && statSync(path).isDirectory();
+  } catch {
+    return false;
   }
 }
 
-const writer = new EntryWriter(process.env, process.argv);
-process.exit(writer.run());
+function main(): void {
+  const entry = buildEntry();
+  const outputPath = resolveOutputPath();
+  mkdirSync(dirname(outputPath), { recursive: true });
+  writeFileSync(outputPath, entry, "utf8");
+}
+
+try {
+  main();
+} catch (error) {
+  console.error(error);
+  process.exit(1);
+}
